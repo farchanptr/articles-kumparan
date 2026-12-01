@@ -24,30 +24,5 @@ password: "12345678"
 options:
   ssl_mode: "disable"
 
-# redis:
-# host: "127.0.0.1"
-# port: "6379"
-# max_connection: 80
-# username: ""
-# password: "Password123"
-# database: 0
-# tls_config: false
-
-# minio:
-#   host: "localhost"
-#   port: "9000"
-#   access_key_id: "admin"
-#   secret_access_key: "12345678"
-#   bucket_name: "pass"
-#   use_sll: "false"
-
-# grpc:
-# user_service:
-#   host: "localhost"
-#   port: "58822"
-# admin_service:
-#   host: "localhost"
-#   port: "58888"
-
 # middleware:
   #  allows_origin: "localhost:3000"
