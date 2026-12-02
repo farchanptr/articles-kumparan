@@ -1,9 +1,9 @@
-CREATE TABLE authors (
+CREATE TABLE IF NOT EXISTS authors (
 	id 		TEXT PRIMARY KEY,
 	name 		TEXT NOT NULL
 );
 
-CREATE TABLE articles (
+CREATE TABLE IF NOT EXISTS articles (
 	id 		TEXT PRIMARY KEY,
 	author_id 	TEXT NOT NULL REFERENCES authors(id),
 	title		TEXT NOT NULL,
