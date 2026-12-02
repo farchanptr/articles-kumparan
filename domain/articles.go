@@ -26,6 +26,7 @@ type EditArticleInput struct {
 	ID      	string
 	Title   	*string 	`json:"title"`
 	Body    	*string 	`json:"body"`
+	Version  	int     	`json:"version"`
 }
 
 type ArticlesFilter struct {
