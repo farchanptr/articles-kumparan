@@ -180,7 +180,7 @@ var defaultConfig = &Config{
 		Database:    "PASS_MASTER",
 		User:        "ati",
 		Password:    "P@ssw0rd",
-		PathMigrate: "file:../db/migration",
+		PathMigrate: "file://migrations",
 		Status:      false,
 	},
 

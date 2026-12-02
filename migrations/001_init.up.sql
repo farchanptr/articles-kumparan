@@ -1,7 +1,7 @@
 CREATE TABLE authors (
 	id 		TEXT PRIMARY KEY,
 	name 		TEXT NOT NULL
-)
+);
 
 CREATE TABLE articles (
 	id 		TEXT PRIMARY KEY,
@@ -9,4 +9,4 @@ CREATE TABLE articles (
 	title		TEXT NOT NULL,
 	body		TEXT NOT NULL DEFAULT '',
 	created_at	TIMESTAMPTZ NOT NULL DEFAULT now()
-)
+);

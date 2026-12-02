@@ -21,6 +21,7 @@ database:
   database: "articles"
   user: "admin"
   password: "12345678"
+  path_migrate: "file://migrations"
   options:
     ssl_mode: "disable"
 
