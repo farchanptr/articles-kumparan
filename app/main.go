@@ -1,11 +1,17 @@
 package main
 
 import (
+	"context"
 	"database/sql"
+	"errors"
 	"flag"
 	"fmt"
+	"net/http"
+	"os"
+	"os/signal"
 	"strconv"
 	"strings"
+	"syscall"
 	"time"
 
 	_DeliveryHTTP "github.com/farchanptr/articles-kumparan/articles/delivery/http"
@@ -45,6 +51,11 @@ func initDB(configPrefix string) *sql.DB {
 	if err != nil {
 		log.Fatalf("FATAL: Gagal inisialisasi driver DB (%s): %v", configPrefix, err)
 	}
+
+	dbConn.SetMaxOpenConns(25)
+	dbConn.SetMaxIdleConns(25)
+	dbConn.SetConnMaxLifetime(5 * time.Minute)
+	dbConn.SetConnMaxIdleTime(2 * time.Minute)
 
 	err = dbConn.Ping()
 	if err != nil {
@@ -124,6 +135,9 @@ func main() {
 		StrictRouting: viper.GetBool("server.strict_routing"),
 		CaseSensitive: viper.GetBool("server.case_sensitive"),
 		BodyLimit:     viper.GetInt("server.body_limit"),
+		ReadTimeout:   time.Duration(viper.GetInt("server.timeout.read")) * time.Second,
+		WriteTimeout:  time.Duration(viper.GetInt("server.timeout.write")) * time.Second,
+		IdleTimeout:   time.Duration(viper.GetInt("server.timeout.idle")) * time.Second,
 	})
 	app.Use(recover.New())
 	app.Use(cors.New(cors.Config{
@@ -160,8 +174,19 @@ func main() {
 		"port":      viper.GetString("server.port"),
 	}).Info("HTTP server is running")
 
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+
 	// Start Fiber HTTP server
-	if err := app.Listen(":" + viper.GetString("server.port")); err != nil {
-		log.Fatal(err)
+	go func() {
+		if err := app.Listen(":" + viper.GetString("server.port")); err != nil && !errors.Is(err, http.ErrServerClosed) {
+			log.Fatalf("HTTP server error: %v", err)
+		}
+	}()
+
+	<-ctx.Done()
+	log.Info("Shutting down HTTP server...")
+	if err := app.ShutdownWithTimeout(10 * time.Second); err != nil {
+		log.Errorf("Graceful shutdown failed: %v", err)
 	}
 }

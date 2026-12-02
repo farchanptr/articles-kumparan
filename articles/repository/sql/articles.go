@@ -125,7 +125,10 @@ func (r *DBArticleRepository) List(ctx context.Context, p domain.ListParams) ([]
 		conditions = append(conditions, fmt.Sprintf("a.search @@ plainto_tsquery('simple', $%d)", len(args)))
 	}
 
-	if len(p.AuthorIDs) > 0 {
+	if len(p.AuthorIDs) == 1 {
+		args = append(args, p.AuthorIDs[0])
+		conditions = append(conditions, fmt.Sprintf("a.author_id = $%d", len(args)))
+	} else if len(p.AuthorIDs) > 1 {
 		args = append(args, pq.Array(p.AuthorIDs))
 		conditions = append(conditions, fmt.Sprintf("a.author_id = ANY($%d)", len(args)))
 	}
