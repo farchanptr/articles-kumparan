@@ -1,0 +1,202 @@
+basePath: /api
+definitions:
+  domain.ArticlesPage:
+    properties:
+      items:
+        items:
+          $ref: '#/definitions/domain.MasterArticles'
+        type: array
+      next_cursor:
+        type: string
+    type: object
+  domain.CreateArticleInput:
+    properties:
+      author_id:
+        type: string
+      body:
+        type: string
+      title:
+        type: string
+    type: object
+  domain.MasterArticles:
+    properties:
+      author_id:
+        type: string
+      body:
+        type: string
+      created_at:
+        type: string
+      id:
+        type: string
+      name:
+        type: string
+      title:
+        type: string
+      updated_at:
+        type: string
+      version:
+        type: integer
+    type: object
+  handler.EditArticleRequest:
+    properties:
+      body:
+        type: string
+      title:
+        type: string
+      version:
+        type: integer
+    type: object
+  handler.ErrorResponse:
+    properties:
+      error:
+        type: string
+    type: object
+info:
+  contact: {}
+  description: REST API for managing and searching articles.
+  title: Articles API
+  version: "1.0"
+paths:
+  /articles:
+    get:
+      description: Retrieve paginated articles with optional full-text search, author
+        name filter, and keyset cursor
+      parameters:
+      - description: Full-text search query
+        in: query
+        name: query
+        type: string
+      - description: Filter by author name
+        in: query
+        name: author
+        type: string
+      - description: Pagination cursor
+        in: query
+        name: cursor
+        type: string
+      - description: Page size limit (default 10, max 100)
+        in: query
+        name: limit
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/domain.ArticlesPage'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/handler.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/handler.ErrorResponse'
+      summary: List articles
+      tags:
+      - articles
+    post:
+      consumes:
+      - application/json
+      description: Create a new article for an existing author
+      parameters:
+      - description: Article payload
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/domain.CreateArticleInput'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            $ref: '#/definitions/domain.MasterArticles'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/handler.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/handler.ErrorResponse'
+      summary: Create an article
+      tags:
+      - articles
+  /articles/{id}:
+    get:
+      description: Retrieve a single article by its ID
+      parameters:
+      - description: Article ID
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/domain.MasterArticles'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/handler.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/handler.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/handler.ErrorResponse'
+      summary: Get article by ID
+      tags:
+      - articles
+    patch:
+      consumes:
+      - application/json
+      description: Update an article's title and/or body with optimistic locking version
+        check
+      parameters:
+      - description: Article ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Article update payload
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/handler.EditArticleRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/domain.MasterArticles'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/handler.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/handler.ErrorResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/handler.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/handler.ErrorResponse'
+      summary: Edit an article
+      tags:
+      - articles
+swagger: "2.0"

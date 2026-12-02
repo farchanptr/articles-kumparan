@@ -1,28 +1,28 @@
 server:
-port: "8080"
-prefork: false
-strict_routing: false
-case_sensitive: false
-body_limit: 4194304
-concurrency: 262144
-timeout:
-  read: 5
-  write: 10
-  idle: 120
-log_level: "debug"
-# grpc_port: "58819"
-base_path: "api/"
-session_expire: 3600
+  port: "8080"
+  prefork: false
+  strict_routing: false
+  case_sensitive: false
+  body_limit: 4194304
+  concurrency: 262144
+  timeout:
+    read: 5
+    write: 10
+    idle: 120
+  log_level: "debug"
+  # grpc_port: "58819"
+  base_path: "api/"
+  session_expire: 3600
 
 database:
-status: true
-host: "localhost"
-port: "5432"
-database: "articles"
-user: "admin"
-password: "12345678"
-options:
-  ssl_mode: "disable"
+  status: true
+  host: "localhost"
+  port: "5432"
+  database: "articles"
+  user: "admin"
+  password: "12345678"
+  options:
+    ssl_mode: "disable"
 
 # middleware:
   #  allows_origin: "localhost:3000"

@@ -6,8 +6,13 @@ import (
 	"fmt"
 	"strconv"
 	"strings"
+	"time"
 
+	_DeliveryHTTP "github.com/farchanptr/articles-kumparan/articles/delivery/http"
+	_RepoSQLArticle "github.com/farchanptr/articles-kumparan/articles/repository/sql"
+	_UsecaseArticle "github.com/farchanptr/articles-kumparan/articles/usecase"
 	"github.com/farchanptr/articles-kumparan/config"
+	_ "github.com/farchanptr/articles-kumparan/docs"
 	"github.com/gofiber/fiber/v2"
 	"github.com/gofiber/fiber/v2/middleware/cors"
 	"github.com/gofiber/fiber/v2/middleware/recover"
@@ -50,6 +55,10 @@ func initDB(configPrefix string) *sql.DB {
 	return dbConn
 }
 
+// @title           Articles API
+// @version         1.0
+// @description     REST API for managing and searching articles.
+// @BasePath        /api
 func main() {
 	// CLI options parse
 	configFile := flag.String("c", "config.yaml", "Config file")
@@ -121,8 +130,9 @@ func main() {
 		AllowOrigins: strings.Join(viper.GetStringSlice("middleware.allows_origin"), ","),
 	}))
 
-	// TODO: Wire PostgreSQL repositories, usecases, and HTTP handlers using db
-	_ = db
+	timeout := time.Duration(viper.GetInt("server.timeout.write")) * time.Second
+	repoArticle := _RepoSQLArticle.NewSQLArticleRepository(db)
+	usecaseArticle := _UsecaseArticle.NewArticleUsecase(repoArticle, timeout)
 
 	// HTTP routing
 	basePath := strings.TrimRight(viper.GetString("server.base_path"), "/")
@@ -132,6 +142,8 @@ func main() {
 	app.Get(basePath+"/", func(c *fiber.Ctx) error {
 		return c.SendString("Hello, World!")
 	})
+
+	_DeliveryHTTP.RouterAPI(app, basePath, usecaseArticle)
 
 	app.Get("/swagger/*", swagger.New(swagger.Config{
 		URL: "/swagger/doc.json",
