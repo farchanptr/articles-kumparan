@@ -268,11 +268,78 @@ Note: because `kubernetes` is not in `pg_stats` MCE, Postgres estimates `5000` r
 
 I used Gemini/Antigravity to help clean up the `main.go` boilerplate for Postgres + Fiber, write initial repository/usecase/handler implementations and unit tests, generate the 1M-row seeder, and run the `EXPLAIN` checks.
 
-### One thing the AI got wrong
-When I asked for the SQL repository implementation (`DBArticleRepository.List`), the generated query used `WHERE a.author_id = ANY($1)` for all author filters regardless of how many `author_id`s matched.
+### Real AI failure
 
-When I checked `EXPLAIN (ANALYZE, BUFFERS)` on the seeded 1M-row table:
-- For a long-tail author (`author-tail-00001`), Postgres added a `Sort (top-N heapsort)` step reading `218` buffers (`0.484 ms`) instead of reading in index order.
-- For the 30% syndication author (`author-syndication-001`), it fell back to scanning `idx_articles_created` with `Filter: (author_id = ANY (...))` and `Rows Removed by Filter: 13` (`0.456 ms`).
+**Prompt excerpt:**
+```text
+Explain what this problem is and help me fix it: cannot use &DBArticleRepository{…} (value of type *DBArticleRepository) as domain.ArticlesDBRepository value in return statement: *DBArticleRepository does not implement domain.ArticlesDBRepository (missing method FindAuthorIDsByName) @[d:\Random\backend-article\articles\repository\sql\articles.go:L14]
+```
 
-I changed `DBArticleRepository.List` in `articles/repository/sql/articles.go` to use `a.author_id = $N` when `len(p.AuthorIDs) == 1` and only use `= ANY($N)` when multiple author IDs match the same name. Re-running `EXPLAIN (ANALYZE, BUFFERS)` confirmed Postgres used `Index Scan using idx_articles_author_created` with no sort (`0.225 ms` on the long-tail author, `0.269 ms` on the 30% author, `17` buffers each).
+**AI's initial generated code (`articles/repository/sql/articles.go`):**
+```go
+	if len(p.AuthorIDs) > 0 {
+		args = append(args, pq.Array(p.AuthorIDs))
+		conditions = append(conditions, fmt.Sprintf("a.author_id = ANY($%d)", len(args)))
+	}
+```
+
+**Evidence it was wrong (raw `EXPLAIN (ANALYZE, BUFFERS)` output before the fix):**
+
+On the 30% syndication author (`author-syndication-001`), Postgres skipped `idx_articles_author_created`, scanned `idx_articles_created`, and filtered rows one by one (`Rows Removed by Filter: 13`):
+```text
+ Limit  (cost=0.72..17.48 rows=11 width=300) (actual time=0.026..0.256 rows=11 loops=1)
+   Buffers: shared hit=17 read=13
+   ->  Nested Loop  (cost=0.72..453320.10 rows=297546 width=300) (actual time=0.025..0.255 rows=11 loops=1)
+         Buffers: shared hit=17 read=13
+         ->  Index Scan using idx_articles_created on articles a  (cost=0.42..441961.29 rows=297546 width=283) (actual time=0.014..0.235 rows=11 loops=1)
+               Filter: (author_id = ANY ('{author-syndication-001}'::text[]))
+               Rows Removed by Filter: 13
+               Buffers: shared hit=14 read=13
+         ->  Memoize  (cost=0.30..0.32 rows=1 width=34) (actual time=0.001..0.001 rows=1 loops=11)
+               Cache Key: a.author_id
+               Cache Mode: logical
+               Hits: 10  Misses: 1  Evictions: 0  Overflows: 0  Memory Usage: 1kB
+               Buffers: shared hit=3
+               ->  Index Scan using authors_pkey on authors au  (cost=0.29..0.31 rows=1 width=34) (actual time=0.008..0.008 rows=1 loops=1)
+                     Index Cond: (id = a.author_id)
+                     Buffers: shared hit=3
+ Planning:
+   Buffers: shared hit=16
+ Planning Time: 0.202 ms
+ Execution Time: 0.456 ms
+```
+
+On a long-tail author (`author-tail-00001`), Postgres could not use `idx_articles_author_created` in sort order because of `= ANY(...)`, so it added a `Sort (top-N heapsort)` node and touched 218 buffers (`169` hit + `49` read):
+```text
+ Limit  (cost=532.35..532.38 rows=11 width=300) (actual time=0.472..0.474 rows=11 loops=1)
+   Buffers: shared hit=169 read=49
+   ->  Sort  (cost=532.35..532.49 rows=55 width=300) (actual time=0.472..0.472 rows=11 loops=1)
+         Sort Key: a.created_at DESC, a.id DESC
+         Sort Method: top-N heapsort  Memory: 30kB
+         Buffers: shared hit=169 read=49
+         ->  Nested Loop  (cost=0.71..531.13 rows=55 width=300) (actual time=0.028..0.436 rows=52 loops=1)
+               Buffers: shared hit=163 read=49
+               ->  Index Scan using idx_articles_author_created on articles a  (cost=0.42..174.49 rows=55 width=283) (actual time=0.023..0.258 rows=52 loops=1)
+                     Index Cond: (author_id = ANY ('{author-tail-00001}'::text[]))
+                     Buffers: shared hit=7 read=49
+               ->  Index Scan using authors_pkey on authors au  (cost=0.29..6.48 rows=1 width=34) (actual time=0.003..0.003 rows=1 loops=52)
+                     Index Cond: (id = a.author_id)
+                     Buffers: shared hit=156
+ Planning:
+   Buffers: shared hit=16
+ Planning Time: 0.147 ms
+ Execution Time: 0.484 ms
+```
+
+**What I did instead:**
+Updated `DBArticleRepository.List` in `articles/repository/sql/articles.go` to emit `=` when a single author ID is matched, and only use `= ANY(...)` when multiple authors share the same name:
+```go
+	if len(p.AuthorIDs) == 1 {
+		args = append(args, p.AuthorIDs[0])
+		conditions = append(conditions, fmt.Sprintf("a.author_id = $%d", len(args)))
+	} else if len(p.AuthorIDs) > 1 {
+		args = append(args, pq.Array(p.AuthorIDs))
+		conditions = append(conditions, fmt.Sprintf("a.author_id = ANY($%d)", len(args)))
+	}
+```
+With that change (see the updated `EXPLAIN` plans in sections 2 and 3 above), Postgres scans `idx_articles_author_created` directly with no sort (`0.269 ms` on the 30% author, `0.225 ms` on the long-tail author, `17` buffers each).
